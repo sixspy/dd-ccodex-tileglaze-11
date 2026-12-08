@@ -10,13 +10,14 @@ const CarsView = {
   template: `
   <section class="mes-table-wrap">
     <table class="mes-data">
-      <thead><tr><th>窑车号</th><th>已清扫</th><th>窑压正常</th><th>装车态</th><th>备注</th></tr></thead>
+      <thead><tr><th>窑车号</th><th>已清扫</th><th>窑压正常</th><th>装车态</th><th>合格章</th><th>备注</th></tr></thead>
       <tbody>
         <tr v-for="c in items" :key="c.car_no">
           <td>{{ c.car_no }}</td>
           <td>{{ c.cleaned ? "是" : "否" }}</td>
           <td>{{ c.pressure_ok ? "是" : "否" }}</td>
           <td>{{ c.load_status }}</td>
+          <td>{{ c.stamp_label }}</td>
           <td>{{ c.sweep_note }}</td>
         </tr>
       </tbody>

@@ -155,3 +155,8 @@ table.mes-data tr.expanded-row td {
   cursor: pointer;
 }
 .err { color: var(--danger); font-size: 0.85rem; margin-top: 0.5rem; }
+
+/* tileglaze-11 · 色差栏：留白与正式值区分 */
+.delta-column { margin: 0.25rem 0 0.5rem; font-size: 0.95rem; }
+.delta-blank { color: var(--fg-dim); font-style: italic; }
+.delta-official { color: var(--accent); font-weight: 600; }

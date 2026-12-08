@@ -39,6 +39,8 @@ def format_car_row(row: dict[str, Any]) -> dict[str, Any]:
     out = dict(row)
     out["cleaned_label"] = "已清扫" if row.get("cleaned") else "待清扫"
     out["pressure_label"] = "窑压正常" if row.get("pressure_ok") else "窑压异常"
+    state = row.get("stamp_state")
+    out["stamp_label"] = "已盖" if state == 1 else ("未盖" if state == 0 else "—")
     return out
 
 

@@ -67,11 +67,35 @@ def get_run_detail(conn: sqlite3.Connection, run_id: int) -> dict[str, Any]:
         "SELECT * FROM align_pairs WHERE run_id=? ORDER BY id DESC LIMIT 5", (run_id,)
     ).fetchall()
     checks = mes_validators.assemble_panel_checks(conn, run)
+    # tileglaze-11 · 乙写法显示口径：合格章未盖，色差栏留白，
+    # 铅笔痕不得外显成已填假绿；章盖下后只认正式栏里的数。
+    stamped = any(s["stamped"] for s in stamps)
+    delta_samples = []
+    for s in samples:
+        item = dict(s)
+        if not stamped:
+            item["de_value"] = None
+        delta_samples.append(item)
+    official: float | None = None
+    if stamped:
+        row = conn.execute(
+            "SELECT de_value FROM delta_e_samples"
+            " WHERE run_id=? AND de_value IS NOT NULL ORDER BY id DESC LIMIT 1",
+            (run_id,),
+        ).fetchone()
+        official = row["de_value"] if row else None
+    if official is not None:
+        label = f"ΔE {official}"
+    elif stamped:
+        label = "留白（合格章已盖，待升正）"
+    else:
+        label = "留白（合格章未盖）"
     return {
         "run": run,
         "stamps": [dict(r) for r in stamps],
         "events": [dict(r) for r in events],
-        "delta_samples": [dict(r) for r in samples],
+        "delta_samples": delta_samples,
+        "delta_column": {"stamped": stamped, "de_value": official, "label": label},
         "align_pairs": [dict(r) for r in align],
         "panel_checks": checks,
         "panel_summary": mes_validators.summarize_checks(checks),

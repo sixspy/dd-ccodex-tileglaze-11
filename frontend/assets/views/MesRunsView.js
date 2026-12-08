@@ -110,6 +110,11 @@ const MesRunsView = {
                   </div>
                   <h3 style="margin-top:1rem">事件</h3>
                   <pre style="font-size:0.8rem;max-height:8rem;overflow:auto">{{ JSON.stringify(detail.events, null, 2) }}</pre>
+                  <h3>色差栏</h3>
+                  <div v-if="detail.delta_column" class="delta-column">
+                    <span v-if="detail.delta_column.de_value == null" class="delta-blank">{{ detail.delta_column.label }}</span>
+                    <span v-else class="delta-official">{{ detail.delta_column.label }}</span>
+                  </div>
                   <h3>色差样</h3>
                   <pre style="font-size:0.8rem">{{ JSON.stringify(detail.delta_samples, null, 2) }}</pre>
                   <h3>联检闸（只读）</h3>

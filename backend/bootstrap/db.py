@@ -94,6 +94,12 @@ SCHEMA = [
         loser TEXT,
         created_at TEXT
     )""",
+    """CREATE TABLE IF NOT EXISTS lane_locks (
+        id INTEGER PRIMARY KEY,
+        lock_name TEXT UNIQUE NOT NULL,
+        holder TEXT,
+        created_at TEXT
+    )""",
     """CREATE TABLE IF NOT EXISTS shadow_bins (
         id INTEGER PRIMARY KEY,
         kind TEXT,

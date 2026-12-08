@@ -12,7 +12,22 @@ def _now() -> str:
 
 def list_cars(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     cur = conn.execute("SELECT * FROM kiln_cars ORDER BY car_no")
-    return [dict(r) for r in cur.fetchall()]
+    cars = [dict(r) for r in cur.fetchall()]
+    for c in cars:
+        # tileglaze-11：窑车只看合格章在不在，不把铅笔数字收进栏。
+        run = conn.execute(
+            "SELECT id FROM glaze_runs WHERE car_no=? ORDER BY id DESC LIMIT 1",
+            (c["car_no"],),
+        ).fetchone()
+        state: int | None = None
+        if run:
+            st = conn.execute(
+                "SELECT stamped FROM stamp_rows WHERE run_id=? ORDER BY id DESC LIMIT 1",
+                (run["id"],),
+            ).fetchone()
+            state = int(st["stamped"]) if st else 0
+        c["stamp_state"] = state  # 1 已盖 / 0 未盖 / None 无批次
+    return cars
 
 
 def get_car(conn: sqlite3.Connection, car_no: str) -> dict[str, Any]:

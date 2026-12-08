@@ -101,6 +101,21 @@ async def _perm(_: Request, exc: PermissionError):
     return JSONResponse({"ok": False, "error": str(exc)}, status_code=401)
 
 
+@app.exception_handler(qc_delta.PrefillBlockedError)
+async def _prefill_blocked(_: Request, exc: qc_delta.PrefillBlockedError):
+    return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+
+@app.exception_handler(shadow_hold.ShadowHoldError)
+async def _shadow_hold(_: Request, exc: shadow_hold.ShadowHoldError):
+    return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+
+
+@app.exception_handler(mutex_lane.LaneRejectedError)
+async def _lane_rejected(_: Request, exc: mutex_lane.LaneRejectedError):
+    return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
+
+
 @app.get("/api/health")
 def health():
     return {
@@ -226,6 +241,68 @@ def api_mes_shadow(
 ):
     _user(authorization, x_token)
     return {"items": shadow_hold.list_bins(conn())}
+
+
+class DeltaWriteBody(BaseModel):
+    sample_no: str = Field(min_length=1)
+    de_value: float
+
+
+class StampBody(BaseModel):
+    viscosity_ok: bool
+    delta_ok: bool
+
+
+@app.post("/api/mes/runs/{run_id}/delta/prefill")
+def api_delta_prefill(
+    run_id: int,
+    body: DeltaWriteBody,
+    authorization: str | None = Header(default=None),
+    x_token: str | None = Header(default=None),
+):
+    """乙写法：预填数字只进影子扣留匣，色差栏升正前保持空白。"""
+    user = _user(authorization, x_token, write=True)
+    try:
+        return shadow_hold.hold_delta_prefill(
+            conn(), run_id, body.sample_no, body.de_value, holder=user["username"]
+        )
+    except KeyError as e:
+        raise HTTPException(404, str(e)) from e
+
+
+@app.post("/api/mes/runs/{run_id}/delta/official")
+def api_delta_official(
+    run_id: int,
+    body: DeltaWriteBody,
+    authorization: str | None = Header(default=None),
+    x_token: str | None = Header(default=None),
+):
+    """甲写法：正式色差栏写入，与合格章状态同一事务，章未盖则失败。"""
+    _user(authorization, x_token, write=True)
+    return qc_delta.write_official_delta(conn(), run_id, body.sample_no, body.de_value)
+
+
+@app.post("/api/mes/runs/{run_id}/delta/promote")
+def api_delta_promote(
+    run_id: int,
+    authorization: str | None = Header(default=None),
+    x_token: str | None = Header(default=None),
+):
+    """乙写法：合格章盖下后，影子匣预填数原子升正。"""
+    _user(authorization, x_token, write=True)
+    return shadow_hold.promote_delta_after_stamp(conn(), run_id)
+
+
+@app.post("/api/mes/runs/{run_id}/stamp")
+def api_run_stamp(
+    run_id: int,
+    body: StampBody,
+    authorization: str | None = Header(default=None),
+    x_token: str | None = Header(default=None),
+):
+    """盖合格章（粘度/色差双戳齐才落章）。"""
+    _user(authorization, x_token, write=True)
+    return qc_delta.stamp_row(conn(), run_id, body.viscosity_ok, body.delta_ok)
 
 
 @app.get("/api/mes/stubs")

@@ -5,6 +5,18 @@ import sqlite3
 from typing import Any
 
 
+class PrefillBlockedError(Exception):
+    """合格章未盖，色差栏禁预填（tileglaze-11 · 甲写法）。"""
+
+
+def _run_stamped(conn: sqlite3.Connection, run_id: int) -> bool:
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM stamp_rows WHERE run_id=? AND stamped=1",
+        (run_id,),
+    ).fetchone()
+    return bool(row["n"])
+
+
 def list_samples(conn: sqlite3.Connection, run_id: int | None = None) -> list[dict[str, Any]]:
     if run_id:
         cur = conn.execute(
@@ -15,12 +27,53 @@ def list_samples(conn: sqlite3.Connection, run_id: int | None = None) -> list[di
     return [dict(r) for r in cur.fetchall()]
 
 
-def register_sample(conn: sqlite3.Connection, sample_no: str, run_id: int, de: float) -> dict[str, Any]:
+def register_sample(
+    conn: sqlite3.Connection, sample_no: str, run_id: int, de: float | None = None
+) -> dict[str, Any]:
+    """登记色差样；带数值即正式色差栏写入，走甲口径。
+
+    只登记无数值的占位样：允许，色差栏留白；
+    带数值：委托 write_official_delta，与合格章状态同一事务。
+    """
+    if de is not None:
+        return write_official_delta(conn, run_id, sample_no, de)
     conn.execute(
-        """INSERT INTO delta_e_samples(sample_no, run_id, de_value, returned, prefill_blocked)
-        VALUES (?,?,?,0,1)""",
-        (sample_no, run_id, de),
+        """INSERT INTO delta_e_samples(sample_no, run_id, de_value, returned, prefill_blocked, stamped)
+        VALUES (?,?,NULL,0,1,0)""",
+        (sample_no, run_id),
     )
+    conn.commit()
+    cur = conn.execute("SELECT * FROM delta_e_samples WHERE sample_no=?", (sample_no,))
+    return dict(cur.fetchone())
+
+
+def write_official_delta(
+    conn: sqlite3.Connection, run_id: int, sample_no: str, de: float
+) -> dict[str, Any]:
+    """甲写法：正式色差栏写入。
+
+    色差栏写入与合格章状态放进同一数据库事务（单语句 EXISTS 守卫）：
+    章未盖则预填失败，正式色差栏不增；后补的合格章也不把被拒的预填算数。
+    """
+    cur = conn.execute(
+        """UPDATE delta_e_samples SET de_value=?, stamped=1, prefill_blocked=0
+        WHERE sample_no=? AND run_id=?
+        AND EXISTS (SELECT 1 FROM stamp_rows WHERE run_id=? AND stamped=1)""",
+        (de, sample_no, run_id, run_id),
+    )
+    if cur.rowcount == 0:
+        cur = conn.execute(
+            """INSERT OR IGNORE INTO delta_e_samples(
+                sample_no, run_id, de_value, returned, prefill_blocked, stamped)
+            SELECT ?,?,?,0,0,1
+            WHERE EXISTS (SELECT 1 FROM stamp_rows WHERE run_id=? AND stamped=1)""",
+            (sample_no, run_id, de, run_id),
+        )
+    if cur.rowcount == 0:
+        conn.rollback()
+        raise PrefillBlockedError(
+            f"合格章未盖，色差栏禁预填：{sample_no} → 批次#{run_id}"
+        )
     conn.commit()
     cur = conn.execute("SELECT * FROM delta_e_samples WHERE sample_no=?", (sample_no,))
     return dict(cur.fetchone())
